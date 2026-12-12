@@ -1,0 +1,95 @@
+name: MAROS Phone 2.9.232 APK from source archive
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'MAROS_Phone_2_9_232_Grid_Validation_Source.zip'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: maros-phone-232-archive-build
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check source archive
+        run: test -s MAROS_Phone_2_9_232_Grid_Validation_Source.zip
+
+      - name: Extract source archive
+        run: |
+          mkdir -p source
+          unzip -q MAROS_Phone_2_9_232_Grid_Validation_Source.zip -d source
+          test -d source/MAROS-Offline-Map-App/android/MarosPhoneModern
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK 35
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Install Gradle 8.10.2
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+
+      - name: Verify MAROS Phone source identity
+        working-directory: source/MAROS-Offline-Map-App/android/MarosPhoneModern
+        run: |
+          grep -q 'versionCode = 232' app/build.gradle.kts
+          grep -q 'versionName = "2.9.232-grid-validation"' app/build.gradle.kts
+          java -version
+          gradle --version
+
+      - name: Run unit tests
+        working-directory: source/MAROS-Offline-Map-App/android/MarosPhoneModern
+        run: gradle --no-daemon --stacktrace testDebugUnitTest
+
+      - name: Build debug APK
+        working-directory: source/MAROS-Offline-Map-App/android/MarosPhoneModern
+        run: gradle --no-daemon --stacktrace assembleDebug
+
+      - name: Verify APK metadata and checksum
+        run: |
+          set -euo pipefail
+          APK="source/MAROS-Offline-Map-App/android/MarosPhoneModern/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          mkdir -p dist
+          cp "$APK" dist/MAROS-Phone-2.9.232-UNIFIED-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging dist/MAROS-Phone-2.9.232-UNIFIED-debug.apk | tee dist/APK-METADATA.txt
+          grep -q "package: name='cz.maros.phonemodule'" dist/APK-METADATA.txt
+          grep -q "versionCode='232'" dist/APK-METADATA.txt
+          sha256sum dist/MAROS-Phone-2.9.232-UNIFIED-debug.apk | tee dist/SHA256SUMS.txt
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MAROS-Phone-2.9.232-UNIFIED-POCO-X6-debug
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload diagnostics on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: MAROS-Phone-2.9.232-build-diagnostics
+          path: |
+            source/MAROS-Offline-Map-App/android/MarosPhoneModern/app/build/reports/**
+            source/MAROS-Offline-Map-App/android/MarosPhoneModern/app/build/outputs/logs/**
+          if-no-files-found: ignore
+          retention-days: 14
