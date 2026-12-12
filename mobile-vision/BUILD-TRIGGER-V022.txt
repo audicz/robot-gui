@@ -1,0 +1,1 @@
+Rebuild after adding the required OpenCV maxIters argument to findEssentialMat.
