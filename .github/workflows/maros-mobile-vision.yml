@@ -62,6 +62,62 @@ jobs:
           from pathlib import Path
           p = Path(".build/MAROS-Mobile-Vision/app/src/main/java/com/maros/mobilevision/MainActivity.kt")
           s = p.read_text()
+          old = """        vio = VioLiteEngine { result ->
+              runOnUiThread {
+                  mapView.update(result)
+                  status.text = \"VIO-LITE  •  f=${result.frame}  features=${result.featureCount}  \" +
+                      \"matches=${result.matches}  inliers=${result.inliers}  \" +
+                      \"gyro=${\"%.2f\".format(result.gyroMagnitude)} rad/s  \" +
+                      if (result.tracking) \"TRACKING (MONO SCALE)\" else \"INITIALIZING / LOW PARALLAX\"
+              }
+          }
+          opencvReady = OpenCVLoader.initLocal()
+          if (!opencvReady) {
+              status.text = \"OPENCV NATIVE LIBRARY FAILED TO LOAD\"
+              return
+          }
+          """
+          new = """        // OpenCV Java wrappers invoke JNI in constructors; load native code first.
+          opencvReady = try {
+              OpenCVLoader.initLocal()
+          } catch (t: Throwable) {
+              status.text = \"OPENCV LOAD FAILED: ${t.javaClass.simpleName}: ${t.message ?: \"no detail\"}\"
+              android.util.Log.e(\"MAROS-VISION\", \"OpenCV native initialization failed\", t)
+              false
+          }
+          if (!opencvReady) {
+              if (status.text.isNullOrBlank() || status.text.startsWith(\"INITIALIZING\")) {
+                  status.text = \"OPENCV NATIVE LIBRARY FAILED TO LOAD\"
+              }
+              return
+          }
+          // Construct ORB and matcher only after OpenCV native initialization.
+          vio = VioLiteEngine { result ->
+              runOnUiThread {
+                  mapView.update(result)
+                  status.text = \"VIO-LITE  •  f=${result.frame}  features=${result.featureCount}  \" +
+                      \"matches=${result.matches}  inliers=${result.inliers}  \" +
+                      \"gyro=${\"%.2f\".format(result.gyroMagnitude)} rad/s  \" +
+                      if (result.tracking) \"TRACKING (MONO SCALE)\" else \"INITIALIZING / LOW PARALLAX\"
+              }
+          }
+          """
+          if old not in s:
+              raise SystemExit("Expected startup block not found; refusing unsafe patch")
+          p.write_text(s.replace(old, new, 1))
+          gp = Path(".build/MAROS-Mobile-Vision/app/build.gradle.kts")
+          g = gp.read_text()
+          marker = "        versionName = \"0.1.0\""
+          if "abiFilters += listOf(\"arm64-v8a\")" not in g:
+              if marker not in g:
+                  raise SystemExit("Gradle version marker not found")
+              g = g.replace(marker, marker + "\n        ndk { abiFilters += listOf(\"arm64-v8a\") }", 1)
+              gp.write_text(g)
+          PY
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path(".build/MAROS-Mobile-Vision/app/src/main/java/com/maros/mobilevision/MainActivity.kt")
+          s = p.read_text()
           old = """        buildUi()
           sensors = SensorLogger(this) { line -> runOnUiThread { status.text = line } }
           vio = VioLiteEngine { result ->
