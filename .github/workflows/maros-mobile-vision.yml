@@ -62,109 +62,39 @@ jobs:
           from pathlib import Path
           p = Path(".build/MAROS-Mobile-Vision/app/src/main/java/com/maros/mobilevision/MainActivity.kt")
           s = p.read_text()
-          old = """        vio = VioLiteEngine { result ->
-              runOnUiThread {
-                  mapView.update(result)
-                  status.text = \"VIO-LITE  •  f=${result.frame}  features=${result.featureCount}  \" +
-                      \"matches=${result.matches}  inliers=${result.inliers}  \" +
-                      \"gyro=${\"%.2f\".format(result.gyroMagnitude)} rad/s  \" +
-                      if (result.tracking) \"TRACKING (MONO SCALE)\" else \"INITIALIZING / LOW PARALLAX\"
-              }
-          }
-          opencvReady = OpenCVLoader.initLocal()
-          if (!opencvReady) {
-              status.text = \"OPENCV NATIVE LIBRARY FAILED TO LOAD\"
-              return
-          }
+          vio_start = s.index("        vio = VioLiteEngine { result ->")
+          init_start = s.index("        opencvReady = OpenCVLoader.initLocal()", vio_start)
+          vio_block = s[vio_start:init_start]
+          failed_block = """        if (!opencvReady) {
+                      status.text = "OPENCV NATIVE LIBRARY FAILED TO LOAD"
+                      return
+                  }
           """
-          new = """        // OpenCV Java wrappers invoke JNI in constructors; load native code first.
-          opencvReady = try {
-              OpenCVLoader.initLocal()
-          } catch (t: Throwable) {
-              status.text = \"OPENCV LOAD FAILED: ${t.javaClass.simpleName}: ${t.message ?: \"no detail\"}\"
-              android.util.Log.e(\"MAROS-VISION\", \"OpenCV native initialization failed\", t)
-              false
-          }
-          if (!opencvReady) {
-              if (status.text.isNullOrBlank() || status.text.startsWith(\"INITIALIZING\")) {
-                  status.text = \"OPENCV NATIVE LIBRARY FAILED TO LOAD\"
-              }
-              return
-          }
-          // Construct ORB and matcher only after OpenCV native initialization.
-          vio = VioLiteEngine { result ->
-              runOnUiThread {
-                  mapView.update(result)
-                  status.text = \"VIO-LITE  •  f=${result.frame}  features=${result.featureCount}  \" +
-                      \"matches=${result.matches}  inliers=${result.inliers}  \" +
-                      \"gyro=${\"%.2f\".format(result.gyroMagnitude)} rad/s  \" +
-                      if (result.tracking) \"TRACKING (MONO SCALE)\" else \"INITIALIZING / LOW PARALLAX\"
-              }
-          }
-          """
-          if old not in s:
-              raise SystemExit("Expected startup block not found; refusing unsafe patch")
-          p.write_text(s.replace(old, new, 1))
+          fail_start = s.index("        if (!opencvReady) {", init_start)
+          fail_end = s.index("\n        }", fail_start) + len("\n        }")
+          init_end = fail_end
+          init_block = """        // Load native OpenCV before constructing ORB and DescriptorMatcher.
+                  opencvReady = try {
+                      OpenCVLoader.initLocal()
+                  } catch (error: Throwable) {
+                      status.text = "OPENCV LOAD FAILED: ${error.javaClass.simpleName}: ${error.message ?: "unknown error"}"
+                      android.util.Log.e("MAROS-VISION", "OpenCV JNI initialization failed", error)
+                      false
+                  }
+                  if (!opencvReady) {
+                      if (status.text.startsWith("INITIALIZING")) status.text = "OPENCV NATIVE LIBRARY FAILED TO LOAD"
+                      return
+                  }"""
+          s = s[:vio_start] + init_block + "\n" + vio_block.rstrip() + s[init_end:]
+          p.write_text(s)
           gp = Path(".build/MAROS-Mobile-Vision/app/build.gradle.kts")
           g = gp.read_text()
-          marker = "        versionName = \"0.1.0\""
-          if "abiFilters += listOf(\"arm64-v8a\")" not in g:
-              if marker not in g:
-                  raise SystemExit("Gradle version marker not found")
-              g = g.replace(marker, marker + "\n        ndk { abiFilters += listOf(\"arm64-v8a\") }", 1)
+          marker = '        versionName = "0.1.0"'
+          if 'abiFilters += listOf("arm64-v8a")' not in g:
+              if marker not in g: raise SystemExit("Gradle version marker not found")
+              g = g.replace(marker, marker + '\n        ndk { abiFilters += listOf("arm64-v8a") }', 1)
               gp.write_text(g)
-          PY
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path(".build/MAROS-Mobile-Vision/app/src/main/java/com/maros/mobilevision/MainActivity.kt")
-          s = p.read_text()
-          old = """        buildUi()
-          sensors = SensorLogger(this) { line -> runOnUiThread { status.text = line } }
-          vio = VioLiteEngine { result ->
-              runOnUiThread {
-                  mapView.update(result)
-                  status.text = "VIO-LITE  •  f=${result.frame}  features=${result.featureCount}  " +
-                      "matches=${result.matches}  inliers=${result.inliers}  " +
-                      "gyro=${"%.2f".format(result.gyroMagnitude)} rad/s  " +
-                      if (result.tracking) "TRACKING (MONO SCALE)" else "INITIALIZING / LOW PARALLAX"
-              }
-          }
-          opencvReady = OpenCVLoader.initLocal()
-          if (!opencvReady) {
-              status.text = "OPENCV NATIVE LIBRARY FAILED TO LOAD"
-              return
-          }
-          """
-          new = """        buildUi()
-          
-          // Load OpenCV JNI before constructing VioLiteEngine: ORB.create() and
-          // DescriptorMatcher.create() invoke native methods in their constructors.
-          opencvReady = try {
-              OpenCVLoader.initLocal()
-          } catch (error: Throwable) {
-              status.text = "OPENCV LOAD FAILED: ${error.javaClass.simpleName}: ${error.message ?: "unknown error"}"
-              false
-          }
-          if (!opencvReady) {
-              if (status.text.startsWith("INITIALIZING")) status.text = "OPENCV NATIVE LIBRARY FAILED TO LOAD"
-              return
-          }
-          
-          sensors = SensorLogger(this) { line -> runOnUiThread { status.text = line } }
-          vio = VioLiteEngine { result ->
-              runOnUiThread {
-                  mapView.update(result)
-                  status.text = "VIO-LITE  •  f=${result.frame}  features=${result.featureCount}  " +
-                      "matches=${result.matches}  inliers=${result.inliers}  " +
-                      "gyro=${"%.2f".format(result.gyroMagnitude)} rad/s  " +
-                      if (result.tracking) "TRACKING (MONO SCALE)" else "INITIALIZING / LOW PARALLAX"
-              }
-          }
-          """
-          if old not in s:
-              raise SystemExit("Expected startup block not found; refusing unsafe patch")
-          p.write_text(s.replace(old, new, 1))
-          print("Applied OpenCV JNI initialization-order fix")
+          print("Applied startup ordering fix and arm64-only packaging")
           PY
           echo "Restored project files:"
           find .build/MAROS-Mobile-Vision -type f | sort
