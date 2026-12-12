@@ -57,6 +57,7 @@ jobs:
               </style>
           </resources>
           EOF
+          sed -i 's/cameraMatrix, Calib3d.RANSAC, 0.999, 1.5, mask/cameraMatrix, Calib3d.RANSAC, 0.999, 1.5, 1000, mask/' .build/MAROS-Mobile-Vision/app/src/main/java/com/maros/mobilevision/vision/VioLiteEngine.kt
           echo "Restored project files:"
           find .build/MAROS-Mobile-Vision -type f | sort
 
