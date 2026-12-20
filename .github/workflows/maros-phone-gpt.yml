@@ -85,6 +85,41 @@ jobs:
               if n == 0: raise SystemExit("applicationId not found")
               g, n = re.subn(r'versionName\s*=\s*"[^"]+"', 'versionName = "GPT-1.0"', g, count=1)
               gp.write_text(g)
+          # Add the isolated GPT stereo operator screen and a second launcher entry.
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          src = Path("mobile-vision/app-src/com/maros/mobilevision/StereoDepthActivity.kt")
+          dst = Path(".build/MAROS-Mobile-Vision/app/src/main/java/com/maros/mobilevision/StereoDepthActivity.kt")
+          dst.parent.mkdir(parents=True, exist_ok=True)
+          dst.write_text(src.read_text())
+          manifest = Path(".build/MAROS-Mobile-Vision/app/src/main/AndroidManifest.xml")
+          tree = ET.parse(manifest)
+          root = tree.getroot()
+          android = "{http://schemas.android.com/apk/res/android}"
+          app = root.find("application")
+          if app is None: raise SystemExit("AndroidManifest has no application element")
+          app.set(android + "usesCleartextTraffic", "true")
+          perms = {e.get(android + "name") for e in root.findall("uses-permission")}
+          if "android.permission.INTERNET" not in perms:
+              ET.SubElement(root, "uses-permission", {android + "name":"android.permission.INTERNET"})
+          if not any(e.get(android + "name") == ".StereoDepthActivity" for e in app.findall("activity")):
+              ET.SubElement(app, "activity", {
+                  android + "name":".StereoDepthActivity",
+                  android + "exported":"true",
+                  android + "label":"MAROS Phone GPT"
+              })
+          if not any(e.get(android + "name") == ".StereoDepthLauncher" for e in app.findall("activity-alias")):
+              alias = ET.SubElement(app, "activity-alias", {
+                  android + "name":".StereoDepthLauncher",
+                  android + "targetActivity":".StereoDepthActivity",
+                  android + "exported":"true",
+                  android + "label":"MAROS Phone GPT"
+              })
+              filt = ET.SubElement(alias, "intent-filter")
+              ET.SubElement(filt, "action", {android + "name":"android.intent.action.MAIN"})
+              ET.SubElement(filt, "category", {android + "name":"android.intent.category.LAUNCHER"})
+          tree.write(manifest, encoding="utf-8", xml_declaration=True)
+          print("GPT Stereo activity injected into the app and launcher alias registered.")
           print("Source restored. Kotlin files:")
           for f in Path(".build/MAROS-Mobile-Vision/app/src/main/java").rglob("*.kt"):
               print(f"--- {f} ---")
