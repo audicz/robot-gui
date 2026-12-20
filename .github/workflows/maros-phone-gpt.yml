@@ -88,6 +88,7 @@ jobs:
           # Add the isolated GPT stereo operator screen and a second launcher entry.
           from pathlib import Path
           import xml.etree.ElementTree as ET
+          ET.register_namespace("android", "http://schemas.android.com/apk/res/android")
           src = Path("mobile-vision/app-src/com/maros/mobilevision/StereoDepthActivity.kt")
           dst = Path(".build/MAROS-Mobile-Vision/app/src/main/java/com/maros/mobilevision/StereoDepthActivity.kt")
           dst.parent.mkdir(parents=True, exist_ok=True)
