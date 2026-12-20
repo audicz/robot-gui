@@ -29,7 +29,7 @@ import kotlin.math.abs
  */
 class StereoDepthActivity : Activity() {
     private val main = Handler(Looper.getMainLooper())
-    private val worker = Executors.newSingleThreadScheduledExecutor()
+    private var worker = Executors.newSingleThreadScheduledExecutor()
     @Volatile private var running = false
     @Volatile private var leftHost = ""
     @Volatile private var rightHost = ""
@@ -161,8 +161,7 @@ class StereoDepthActivity : Activity() {
     private fun stopCapture() {
         running = false
         worker.shutdownNow()
-        // The executor is recreated so START can be used repeatedly.
-        // (The activity only needs one capture session at a time.)
+        worker = Executors.newSingleThreadScheduledExecutor()
     }
 
     private fun fetchJpeg(host: String): Pair<Bitmap, Long>? {
